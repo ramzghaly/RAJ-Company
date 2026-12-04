@@ -43,7 +43,10 @@
 
   let logins = null; // public map username -> login email (staff accounts are re-created on «كود دخول جديد»)
   async function loadLogins() { await fsReady; try { const d = await fs.doc('meta/logins').get(); logins = d.exists ? d.data() : {}; } catch (e) { logins = logins || {}; } return logins; }
-  const emailOf = name => (name === 'owner' ? OWNER_EMAIL : ((logins && logins[name]) || (name + '@' + DOMAIN)));
+  let pub = null; // meta/public: ownerEmail (current login e-mail) + ownerEmailNew (waiting for the user to confirm the link)
+  async function loadPublic() { await fsReady; try { const d = await fs.doc('meta/public').get(); pub = d.exists ? d.data() : {}; } catch (e) { pub = pub || {}; } return pub; }
+  const ownerEmails = () => { const a = [String((pub && pub.ownerEmail) || OWNER_EMAIL).toLowerCase()]; const n = pub && pub.ownerEmailNew; if (n && a.indexOf(String(n).toLowerCase()) < 0) a.push(String(n).toLowerCase()); return a; };
+  const emailOf = name => (name === 'owner' ? ((pub && pub.ownerEmail) || OWNER_EMAIL) : ((logins && logins[name]) || (name + '@' + DOMAIN)));
   const err = (code, message) => Object.assign(new Error(message || code), { code });
 
   function watchMembers() {
@@ -91,12 +94,13 @@
     name = String(name || '').trim().toLowerCase();
     if (!name || !pw) return { ok: false, code: 'bad_login' };
     if (name === 'owner' && !OWNER_EMAIL) return { ok: false, code: 'no_owner_email' };
-    if (name !== 'owner') await loadLogins();
+    if (name !== 'owner') await loadLogins(); else await loadPublic();
     const tries = [pw]; const nc = String(pw).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (nc && nc !== pw) tries.push(nc); // first login with the invite code
+    const mails = name === 'owner' ? ownerEmails() : [emailOf(name)];
     let last = null;
-    for (const p of tries) {
-      try { const cred = await auth.signInWithEmailAndPassword(emailOf(name), p); return await finishLogin(name, cred.user.uid); }
-      catch (e) { last = e; if (!/invalid-credential|wrong-password|user-not-found|invalid-login/.test(e.code || '')) break; }
+    outer: for (const em of mails) for (const p of tries) {
+      try { const cred = await auth.signInWithEmailAndPassword(em, p); const r = await finishLogin(name, cred.user.uid); if (r.ok && name === 'owner') syncOwnerEmail(); return r; }
+      catch (e) { last = e; if (!/invalid-credential|wrong-password|user-not-found|invalid-login|invalid-email/.test(e.code || '')) break outer; }
     }
     return { ok: false, code: mapAuthError(last) };
   }
@@ -127,7 +131,35 @@
   async function signOut() { try { await auth.signOut(); } catch (e) {} }
   async function ownerReset() {
     if (!OWNER_EMAIL) throw err('no_owner_email');
-    await auth.sendPasswordResetEmail(OWNER_EMAIL);
+    await loadPublic(); const list = ownerEmails(); let ok = 0;
+    for (const em of list) { try { await auth.sendPasswordResetEmail(em); ok++; } catch (e) {} }
+    if (!ok) throw err('send_failed'); return list;
+  }
+  // the e-mail confirmed from the link becomes the login e-mail
+  async function syncOwnerEmail() {
+    try {
+      const u = auth.currentUser; if (!u || !me || me.role !== 'OWNER') return; await loadPublic();
+      const cur = String(u.email || '').toLowerCase(), saved = String(pub.ownerEmail || OWNER_EMAIL).toLowerCase();
+      if (cur && (cur !== saved || (pub.ownerEmailNew && String(pub.ownerEmailNew).toLowerCase() === cur))) { pub = Object.assign({}, pub, { ownerEmail: cur, ownerEmailNew: null }); await fs.doc('meta/public').set(pub); }
+    } catch (e) {}
+  }
+  async function ownerEmailInfo() { await loadPublic(); return { current: (pub.ownerEmail || OWNER_EMAIL), pending: pub.ownerEmailNew || '' }; }
+  async function changeOwnerEmail(email) {
+    const u = auth.currentUser; if (!u || !me || me.role !== 'OWNER') throw err('signed_out');
+    email = String(email || '').trim().toLowerCase(); await loadPublic();
+    if (email === String(u.email || '').toLowerCase()) { if (pub.ownerEmailNew) { pub = Object.assign({}, pub, { ownerEmailNew: null }); await fs.doc('meta/public').set(pub); } return 'same'; }
+    try { await u.verifyBeforeUpdateEmail(email); }
+    catch (e) { throw err(/recent-login/.test(e.code || '') ? 'recent' : /email-already-in-use/.test(e.code || '') ? 'exists' : mapAuthError(e)); }
+    pub = Object.assign({}, pub, { ownerEmail: String(u.email || OWNER_EMAIL).toLowerCase(), ownerEmailNew: email }); await fs.doc('meta/public').set(pub);
+    return 'sent';
+  }
+  // «تذكرني»: reuse the Firebase session that is still saved on this device
+  async function resume(name, uid) {
+    await fsReady;
+    const u = auth.currentUser || await new Promise(r => { const un = auth.onAuthStateChanged(x => { un(); r(x); }); setTimeout(() => r(null), 8000); });
+    if (!u || u.uid !== uid) return { ok: false, code: 'no_session' };
+    if (name !== 'owner') await loadLogins();
+    const r = await finishLogin(name, uid); if (r.ok && name === 'owner') syncOwnerEmail(); return r;
   }
   async function changePassword(oldPw, newPw) {
     const u = auth.currentUser; if (!u) throw err('signed_out');
@@ -157,6 +189,7 @@
     const cur = (await loadMembers()) || {};
     const users = {};
     (list || []).forEach(x => { const prev = (cur.users || {})[x.u]; if (prev && prev.uid) users[x.u] = Object.assign({}, prev, { role: x.role || 'TELLER', active: !!x.active }); });
+    if (cur.users && cur.users.ownerkey) users.ownerkey = cur.users.ownerkey; // login with the encryption key
     await fs.doc('meta/members').update({ users, updatedAt: Date.now() });
   }
   async function setPassword(pw) {
@@ -223,7 +256,7 @@
   });
 
   window.FB = Object.freeze({
-    ready, needsSetup, signIn, setupOwner, signOut, ownerReset, changePassword,
+    ready, needsSetup, signIn, setupOwner, signOut, ownerReset, changePassword, resume, ownerEmailInfo, changeOwnerEmail,
     provisionStaff, syncMembers, setPassword, blob,
     me: () => me, ownerEmail: OWNER_EMAIL, configured: !!(CFG.config && CFG.config.apiKey && !/^PASTE/.test(CFG.config.apiKey))
   });

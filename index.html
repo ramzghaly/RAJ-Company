@@ -271,8 +271,11 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
         <label for="lgPw2" class="sub" style="margin:0">تأكيد الباسورد</label>
         <input id="lgPw2" type="password" autocomplete="new-password" dir="ltr">
       </div>
+      <label id="lgRemWrap" style="display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="lgRem" style="width:auto;accent-color:var(--coffee)"> تذكرني على الجهاز ده</label>
       <button class="save" type="submit" id="lgGo">دخول</button>
-      <button class="mini" type="button" id="lgRecLink" style="align-self:center">نسيت باسورد owner؟</button>
+      <button class="mini" type="button" id="lgRecLink" style="align-self:center">نسيت الباسورد؟</button>
+      <button class="mini" type="button" id="lgKeyLink" style="align-self:center">🔑 الدخول بمفتاح التشفير</button>
+      <button class="mini" type="button" id="lgBack" hidden style="align-self:center">رجوع للدخول بالباسورد</button>
     </div>
     <span class="msg" id="lockMsg" role="status" style="text-align:center">جاري التحميل…</span>
   </form>
@@ -600,9 +603,11 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     <h3 class="rep-h">قفل الفترة (الشهور)</h3>
     <div id="permLock" style="display:flex;flex-direction:column;gap:10px"></div>
     <h3 class="rep-h">باسورد owner والتشفير</h3>
-    <div class="pw-card"><span class="note">كل الداتا متشفرة AES-256. الباسورد مش متخزن في أي حتة. لو نسيت باسورد owner الطريقة الوحيدة هي كود الاسترجاع.</span>
-      <div class="inv-meta"><div class="field"><label for="op1">باسورد owner جديد</label><input id="op1" type="password" autocomplete="new-password" dir="ltr"></div><div class="field"><label for="op2">تأكيد</label><input id="op2" type="password" autocomplete="new-password" dir="ltr"></div><button class="tool" type="button" id="opGo">تغيير الباسورد</button><button class="tool" type="button" id="recGo">كود استرجاع جديد</button></div>
-      <span class="msg" id="opMsg" role="status"></span></div>
+    <div class="pw-card"><span class="note">كل الداتا متشفرة AES-256. الباسورد مش متخزن في أي حتة. لو نسيت باسورد owner: «نسيت الباسورد» بيبعت لينك على الإيميل اللي تحت، وبعدها مفتاح التشفير بيفتح الداتا. ومفتاح التشفير لوحده بيدخلك السيستم من زرار «الدخول بمفتاح التشفير» (بصلاحية ADMIN).</span>
+      <div class="inv-meta"><div class="field"><label for="op1">باسورد owner جديد</label><input id="op1" type="password" autocomplete="new-password" dir="ltr"></div><div class="field"><label for="op2">تأكيد</label><input id="op2" type="password" autocomplete="new-password" dir="ltr"></div><button class="tool" type="button" id="opGo">تغيير الباسورد</button><button class="tool" type="button" id="recGo">🔑 مفتاح تشفير جديد</button></div>
+      <span class="msg" id="opMsg" role="status"></span>
+      <div class="inv-meta" style="border-top:1px solid var(--line);padding-top:10px"><div class="field" style="flex:1"><label for="rcMail">إيميل «نسيت الباسورد»</label><input id="rcMail" type="email" dir="ltr" autocomplete="email" placeholder="name@gmail.com"></div><button class="tool" type="button" id="rcMailGo">حفظ الإيميل</button></div>
+      <span class="msg" id="rcMailMsg" role="status"></span></div>
     <h3 class="rep-h">النسخة الاحتياطية</h3>
     <div class="pw-card"><span class="note">Excel مش متشفر، علشان تفتحه وتقراه، فخلي بالك فين تحفظه. JSON نسخة كاملة متشفرة بباسورد owner، ومنها السيستم يترجع زي ما هو.</span>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="tool" type="button" id="bkGo">تحميل Excel (للقراءة)</button><button class="tool" type="button" id="bkJson">تحميل JSON مشفر (للاسترجاع)</button></div>
@@ -2193,10 +2198,11 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
   let appUser=null,platOwner=false,lgStage='pw',lgFail=0,lgWait=0,lgName='',lgPending=null;
   const strongOwner=p=>p.length>=10&&/[0-9]/.test(p)&&/[^0-9]/.test(p);
   function setStage(st){
-    lgStage=st;$('lgNewBox').hidden=st!=='new';$('lgRecLink').hidden=st!=='pw';
-    $('lgPwLbl').textContent=st==='new'?'الباسورد الجديد':st==='recover'?'كود الاسترجاع':st==='invite'?'كود أول دخول':'الباسورد';
-    $('lgGo').textContent=st==='new'?'حفظ الباسورد والدخول':'دخول';
-    $('lgPw').type=st==='recover'||st==='invite'?'text':'password';
+    lgStage=st;$('lgNewBox').hidden=st!=='new';$('lgRecLink').hidden=st!=='pw';$('lgKeyLink').hidden=st!=='pw'||!window.FB;$('lgBack').hidden=!(st==='key'||st==='recover');
+    $('lgUser').hidden=st==='key';const ul=document.querySelector('label[for="lgUser"]');if(ul)ul.hidden=st==='key';$('lgRemWrap').hidden=!window.FB||st==='new'&&!lgPending;
+    $('lgPwLbl').textContent=st==='new'?'الباسورد الجديد':st==='recover'||st==='key'?'مفتاح التشفير':st==='invite'?'كود أول دخول':'الباسورد';
+    $('lgGo').textContent=st==='new'?'حفظ الباسورد والدخول':st==='key'?'دخول بالمفتاح':'دخول';
+    $('lgPw').type=st==='recover'||st==='invite'||st==='key'?'text':'password';
   }
   function showLogin(msg){
     currentUser=null;appUser=null;lgPending=null;clearDek();BK.key=null;wipeData();
@@ -2216,13 +2222,56 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     appUser=rec;lgPending=null;
     $('lockMsg').className='msg';$('lockMsg').textContent='جاري فتح الداتا…';
     await Promise.all(ENC_COLS.map(c=>c.reprocess()));
-    logAudit('edit','settings','login',null,{login:rec.u},'دخول');
-    if(rec.u==='OWNER'){await prepBackupKey(pw);setTimeout(async()=>{await migratePlain();driveBackup(true)},1500)}
+    logAudit('edit','settings','login',null,{login:rec.u},pw?'دخول':rec.u==='ownerkey'?'دخول بمفتاح التشفير':'دخول (تذكرني)');
+    if(window.FB&&pw!==undefined)await remSave(rec);
+    if(rec.u==='OWNER'){if(pw){await prepBackupKey(pw);setTimeout(async()=>{await migratePlain();driveBackup(true)},1500)}else{BK.key=null;setTimeout(()=>migratePlain(),1500)}}
     enter(rec.role);
   }
-  $('lgRecLink').onclick=()=>{$('lgUser').value='owner';setStage('recover');$('lockMsg').className='msg';$('lockMsg').textContent='اكتب كود الاسترجاع اللي اتحفظ وقت الإعداد.';$('lgPw').value='';$('lgPw').focus()};
+  $('lgRecLink').onclick=()=>{$('lgUser').value='owner';setStage('recover');$('lockMsg').className='msg';$('lockMsg').textContent='اكتب مفتاح التشفير اللي اتحفظ وقت الإعداد.';$('lgPw').value='';$('lgPw').focus()};
+  $('lgKeyLink').onclick=()=>{lgPending=null;setStage('key');$('lgPw').value='';$('lockMsg').className='msg';$('lockMsg').textContent='اكتب مفتاح التشفير (الكود الطويل اللي حفظته). هتدخل بصلاحية ADMIN على كل الداتا.';$('lgPw').focus()};
+  $('lgBack').onclick=()=>{lgPending=null;setStage('pw');$('lgPw').value='';$('lockMsg').className='msg';$('lockMsg').textContent='';$('lgUser').focus()};
+  // ---------- remember me (this device only): the data key sealed with a non-extractable device key in IndexedDB ----------
+  const KEYREC={u:'ownerkey',role:'ADMIN',branch:'all',active:true};let remOn=false;
+  function remDb(){return new Promise((res,rej)=>{const r=indexedDB.open('rajco-remember',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+  async function remOp(mode,fn){const d=await remDb();return new Promise(res=>{const t=d.transaction('kv',mode);const q=fn(t.objectStore('kv'));q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}
+  async function remGet(){try{return (await remOp('readonly',o=>o.get('me')))||null}catch(e){return null}}
+  async function remClear(){remOn=false;try{await remOp('readwrite',o=>o.delete('me'))}catch(e){}}
+  async function remSave(rec){
+    if(!window.FB||!$('lgRem').checked||!CR.raw||!myId){await remClear();return}
+    try{const k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);const iv=crypto.getRandomValues(new Uint8Array(12));
+      const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,CR.raw));
+      await remOp('readwrite',o=>o.put({k,iv,ct,uid:myId,name:rec.u==='OWNER'?'owner':rec.u,at:Date.now()},'me'));remOn=true}catch(e){remOn=false}
+  }
+  async function remResume(){
+    const r=await remGet();if(!r||!r.uid||!r.k)return false;
+    const m=$('lockMsg');m.className='msg';m.textContent='جاري الدخول…';
+    try{
+      const res=await FB.resume(r.name,r.uid);if(!res.ok){await remClear();return false}
+      await fbAfterSignIn();
+      const rec=r.name==='ownerkey'?KEYREC:findUser(r.name);
+      if(!rec||!rec.active||(rec.resetAt&&rec.resetAt>r.at)){await remClear();await FB.signOut();return false}
+      await setDek(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:r.iv},r.k,r.ct)));
+      $('lgRem').checked=true;remOn=true;await finishLogin(rec,null);return true;
+    }catch(e){await remClear();try{await FB.signOut()}catch(_){}return false}
+  }
+  async function keyLogin(){
+    const m=$('lockMsg');m.className='msg err';
+    if(Date.now()<lgWait){m.textContent='محاولات كتير غلط. استنى شوية وجرب تاني.';return}
+    const code=normCode($('lgPw').value);if(code.length<16){m.textContent='اكتب مفتاح التشفير كامل';return}
+    $('lgGo').disabled=true;
+    try{
+      const r=await FB.signIn('ownerkey',code);
+      if(!r.ok){if(r.code==='bad_login'||r.code==='not_member'){lgFail++;if(lgFail>=5){lgWait=Date.now()+60000;lgFail=0}m.textContent='مفتاح التشفير غلط، أو لسه ما اتعملش «مفتاح تشفير جديد» من شاشة الصلاحيات.'}else m.textContent=FBMSG[r.code]||('حصلت مشكلة ('+String(r.code||'').replace('other:','')+')');return}
+      m.className='msg';m.textContent='جاري فتح الداتا…';
+      await fbAfterSignIn();
+      const cd=cryptoDoc();let raw=null;try{raw=await unwrapDek(cd.recovery,code)}catch(e){raw=null}
+      if(!raw){await FB.signOut();m.className='msg err';m.textContent='المفتاح ده مبقاش بيفتح الداتا (اتعمل مفتاح أحدث منه).';return}
+      lgFail=0;await setDek(raw);$('lgPw').value='';await finishLogin(KEYREC,null);
+    }catch(e){m.className='msg err';m.textContent='حصلت مشكلة، جرب تاني'}
+    finally{$('lgGo').disabled=false}
+  }
   $('lockForm').addEventListener('submit',async e=>{
-    e.preventDefault();if(window.FB&&!FB.me()&&!(fbSetup&&$('lgUser').value.trim().toLowerCase()==='owner'))return fbGate();const m=$('lockMsg');m.className='msg err';
+    e.preventDefault();if(lgStage==='key')return keyLogin();if(window.FB&&!FB.me()&&!(fbSetup&&$('lgUser').value.trim().toLowerCase()==='owner'))return fbGate();const m=$('lockMsg');m.className='msg err';
     if(Date.now()<lgWait){m.textContent='محاولات كتير غلط. استنى شوية وجرب تاني.';return}
     const name=$('lgUser').value.trim().toLowerCase(),pw=$('lgPw').value;
     const rec=findUser(name);
@@ -2241,18 +2290,19 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
           recovery=newCode(20);
           const doc={v:1,at:Date.now(),recovery:await wrapDek(normCode(recovery))};
           if(cols.settings)await cols.settings.doc('crypto').set(doc);else state.settings.push(Object.assign({id:'crypto'},doc));
+          if(window.FB){try{await FB.provisionStaff('ownerkey',normCode(recovery),'ADMIN',true)}catch(_){}}
         } else await setDek(lgPending);
         await putCreds(key,Object.assign(await wrapDek(pw),{setAt:Date.now()}));
         if(window.FB&&!recovery){try{await FB.setPassword(pw)}catch(_){}}
         if(key!=='OWNER')await putAct(key,{pid:myId||null,at:Date.now()});
         appUser=rec;logAudit('edit','settings','password:'+key,null,{passwordSet:true},recovery?'إعداد التشفير لأول مرة':'باسورد جديد');
-        if(recovery){showCode('كود الاسترجاع','ده كود الاسترجاع بتاع السيستم. لو نسيت باسورد OWNER ده الطريقة الوحيدة لفتح الداتا. اكتبه واحفظه في مكان آمن بعيد عن الجهاز (ورقة في خزنة أو مدير باسوردات). مش هيظهر تاني.',recovery,()=>finishLogin(rec,pw))}
+        if(recovery){showCode('مفتاح التشفير','ده مفتاح التشفير بتاع السيستم. بيه تدخل من زرار «الدخول بمفتاح التشفير»، وبيه تفتح الداتا لو نسيت باسورد OWNER. اكتبه واحفظه في مكان آمن بعيد عن الجهاز (ورقة في خزنة أو مدير باسوردات). مش هيظهر تاني.',recovery,()=>finishLogin(rec,pw))}
         else await finishLogin(rec,pw);
         return;
       }
       if(lgStage==='recover'){
-        const cd=cryptoDoc();if(!cd||!cd.recovery){m.textContent='مفيش كود استرجاع متسجل';return}
-        try{lgPending=await unwrapDek(cd.recovery,normCode(pw))}catch(err){lgFail++;if(lgFail>=5){lgWait=Date.now()+60000;lgFail=0}m.textContent='كود الاسترجاع غلط';return}
+        const cd=cryptoDoc();if(!cd||!cd.recovery){m.textContent='مفيش مفتاح تشفير متسجل';return}
+        try{lgPending=await unwrapDek(cd.recovery,normCode(pw))}catch(err){lgFail++;if(lgFail>=5){lgWait=Date.now()+60000;lgFail=0}m.textContent='مفتاح التشفير غلط';return}
         lgName=name;setStage('new');$('lgPw').value='';m.className='msg';m.textContent='اختار باسورد OWNER جديد';$('lgPw').focus();return;
       }
       if(lgStage==='invite'){
@@ -2262,12 +2312,12 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
       let c=await getCreds(key);
       if(c&&rec.resetAt&&(c.setAt||0)<rec.resetAt)c=null;
       if(c){
-        let raw;try{raw=await unwrapDek(c,pw)}catch(err){if(window.FB&&key==='OWNER'){lgName=name;setStage('recover');$('lgPw').value='';m.className='msg';m.textContent='الباسورد ده اتغير من إيميل «نسيت الباسورد». اكتب كود الاسترجاع علشان تفتح الداتا، وبعدين اختار الباسورد تاني.';$('lgPw').focus();return}lgFail++;if(lgFail>=5){lgWait=Date.now()+60000;lgFail=0;logAudit('edit','settings','login:'+key,null,{failedLogins:5},'5 محاولات دخول غلط')}m.textContent='اسم المستخدم أو الباسورد غلط';$('lgPw').value='';$('lgPw').focus();return}
+        let raw;try{raw=await unwrapDek(c,pw)}catch(err){if(window.FB&&key==='OWNER'){lgName=name;setStage('recover');$('lgPw').value='';m.className='msg';m.textContent='الباسورد ده اتغير من إيميل «نسيت الباسورد». اكتب مفتاح التشفير مرة واحدة علشان تفتح الداتا، وبعدين اختار الباسورد تاني.';$('lgPw').focus();return}lgFail++;if(lgFail>=5){lgWait=Date.now()+60000;lgFail=0;logAudit('edit','settings','login:'+key,null,{failedLogins:5},'5 محاولات دخول غلط')}m.textContent='اسم المستخدم أو الباسورد غلط';$('lgPw').value='';$('lgPw').focus();return}
         lgFail=0;await setDek(raw);$('lgPw').value='';await finishLogin(rec,pw);return;
       }
       if(key==='OWNER'){
         if(!cryptoDoc()){lgName=name;setStage('new');m.className='msg';m.textContent='أول تشغيل: اختار باسورد OWNER (10 حروف وأرقام على الأقل) واكتبه تاني للتأكيد';if(pw)$('lgPw2').focus();return}
-        m.textContent='الباسورد مش متسجل على الحساب ده. استخدم «نسيت الباسورد؟» بكود الاسترجاع.';return;
+        m.textContent='الباسورد مش متسجل على الحساب ده. استخدم «نسيت الباسورد؟» أو «الدخول بمفتاح التشفير».';return;
       }
       const a=await getAct(key);if(a&&a.pid&&a.pid!==myId&&(!rec.resetAt||a.at>rec.resetAt)){m.textContent='اليوزر ده اتفعل قبل كده من حساب تاني. كلم OWNER يعمله «كود دخول جديد».';return}
       if(!rec.invite){m.textContent='اطلب من OWNER «كود أول دخول».';return}
@@ -2284,10 +2334,16 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     const m=$('lockMsg');
     if(!FB.configured){m.className='msg err';m.textContent='لسه ملف firebase-config.js ما اتملاش ببيانات مشروع Firebase.';return}
     platOwner=true;fbSetup=await FB.needsSetup();
-    showLogin('');
+    if(!fbSetup&&await remResume())return;
+    platOwner=true;showLogin('');
     $('lgHint').textContent=fbSetup?'أول تشغيل: اكتب owner واختار باسورد قوي (10 حروف وأرقام على الأقل). هيتعمل حساب على '+FB.ownerEmail+' وكل الداتا هتتشفر بيه.':'';
-    $('lgRecLink').textContent='نسيت باسورد owner؟';
-    $('lgRecLink').onclick=async()=>{const mm=$('lockMsg');try{await FB.ownerReset();mm.className='msg ok';mm.textContent='اتبعت لينك تغيير الباسورد على '+FB.ownerEmail+'. غيّره من اللينك، وادخل بالباسورد الجديد، وهيطلب منك كود الاسترجاع مرة واحدة.'}catch(e){mm.className='msg err';mm.textContent='ما قدرتش أبعت الإيميل، جرب تاني'}};
+    $('lgRecLink').textContent='نسيت الباسورد؟';$('lgRem').checked=false;
+    $('lgRecLink').onclick=async()=>{const mm=$('lockMsg');const n=$('lgUser').value.trim().toLowerCase();
+      if(n&&n!=='owner'){mm.className='msg';mm.textContent='باسورد المستخدمين بيرجع من OWNER: اطلب منه «كود دخول جديد» من الصلاحيات.';return}
+      $('lgRecLink').disabled=true;
+      try{const sent=await FB.ownerReset();const mask=e=>e.replace(/^(.{3})[^@]*(@.*)$/,'$1•••$2');mm.className='msg ok';mm.textContent='اتبعت لينك عمل باسورد جديد على '+sent.map(mask).join(' و ')+'. افتح الإيميل واعمل الباسورد، وبعدين ادخل بـ owner والباسورد الجديد، وهيطلب منك مفتاح التشفير مرة واحدة.'}
+      catch(e){mm.className='msg err';mm.textContent='ما قدرتش أبعت الإيميل، جرب تاني'}
+      finally{$('lgRecLink').disabled=false}};
   }
   async function fbAfterSignIn(){
     const u=await window.claude.use('user');userApi=u;
@@ -2347,7 +2403,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
   $('nuAdd').onclick=async()=>{
     const m=$('usrMsg');m.className='msg err';$('usrCode').hidden=true;const u=$('nuName').value.trim().toLowerCase();
     if(!/^[a-z0-9._-]{3,20}$/.test(u)){m.textContent='اسم المستخدم: من 3 لـ 20 حرف إنجليزي أو رقم من غير مسافات';return}
-    if(u==='owner'||uList().some(x=>x.u===u)){m.textContent='الاسم ده موجود';return}
+    if(u==='owner'||u==='ownerkey'||uList().some(x=>x.u===u)){m.textContent='الاسم ده موجود';return}
     if(!CR.raw){m.textContent='ادخل بـ owner الأول';return}
     const role=$('nuRole').value,branch=$('nuBranch').value==='all'&&role!=='ADMIN'&&role!=='VIEWER'?'b50':$('nuBranch').value;
     const code=newCode(10);
@@ -2365,13 +2421,28 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
   };
   $('recGo').onclick=()=>{
     if(currentUser!=='OWNER'||!CR.raw)return;const code=newCode(20);
-    showCode('كود استرجاع جديد','ده كود الاسترجاع الجديد. القديم مبقاش شغال. اكتبه واحفظه في مكان آمن بعيد عن الجهاز. مش هيظهر تاني.',code,async()=>{
+    showCode('مفتاح تشفير جديد','ده مفتاح التشفير الجديد، والقديم مبقاش شغال. بيه تدخل من زرار «الدخول بمفتاح التشفير»، وبيه تفتح الداتا لو نسيت باسورد owner. اكتبه واحفظه في مكان آمن بعيد عن الجهاز. مش هيظهر تاني.',code,async()=>{
+      if(window.FB){try{await FB.provisionStaff('ownerkey',normCode(code),'ADMIN',true)}catch(er){$('opMsg').className='msg err';$('opMsg').textContent='ما قدرتش أعمل حساب الدخول بالمفتاح ('+(er.code||'')+')، جرب تاني';return}}
       const cd=Object.assign({},cryptoDoc()||{v:1,at:Date.now()},{recovery:await wrapDek(normCode(code)),recAt:Date.now()});delete cd.id;
       if(cols.settings)await cols.settings.doc('crypto').set(cd);else{const ex=state.settings.find(d=>d.id==='crypto');Object.assign(ex,cd)}
-      logAudit('edit','settings','crypto',null,{recoveryRotated:true},'كود استرجاع جديد');$('opMsg').className='msg ok';$('opMsg').textContent='اتعمل كود استرجاع جديد'});
+      logAudit('edit','settings','crypto',null,{recoveryRotated:true},'مفتاح تشفير جديد');$('opMsg').className='msg ok';$('opMsg').textContent='اتعمل مفتاح تشفير جديد، وتقدر تدخل بيه من شاشة الدخول'});
   };
   // perms screen
-  function drawPerms(){
+  async function drawRcMail(){
+    if(!window.FB||!FB.ownerEmailInfo)return;const i=await FB.ownerEmailInfo();$('rcMail').value=i.pending||i.current||'';
+    $('rcMailMsg').className='msg';$('rcMailMsg').textContent=i.pending?'مستني تأكيد: افتح اللينك اللي اتبعت على '+i.pending+'. لحد ما تأكده «نسيت الباسورد» بيبعت على '+i.current+' و '+i.pending+'.':'«نسيت الباسورد» بيبعت على: '+i.current;
+  }
+  $('rcMailGo').onclick=async()=>{
+    const m=$('rcMailMsg');m.className='msg err';const em=$('rcMail').value.trim().toLowerCase();
+    if(currentUser!=='OWNER'||!window.FB)return;
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){m.textContent='اكتب إيميل صح';return}
+    $('rcMailGo').disabled=true;
+    try{const r=await FB.changeOwnerEmail(em);if(r==='same'){m.className='msg ok';m.textContent='ده نفس الإيميل المتسجل';return}
+      logAudit('edit','settings','ownerEmail',null,{ownerEmail:em},'تغيير إيميل نسيت الباسورد');m.className='msg ok';m.textContent='اتبعت لينك تأكيد على '+em+'. افتحه علشان الإيميل يتغير. بعدها ادخل بـ owner وباسوردك عادي، و«نسيت الباسورد» هيبعت عليه.'}
+    catch(er){m.textContent=er.code==='recent'?'علشان تغيّر الإيميل: اعمل Sign out وادخل بالباسورد تاني، وبعدين احفظه على طول.':er.code==='exists'?'الإيميل ده عليه حساب تاني في Firebase':'ما اتحفظش، جرب تاني ('+(er.code||'')+')'}
+    finally{$('rcMailGo').disabled=false}
+  };
+  function drawPerms(){drawRcMail();
     const tp=tellerPerms(),gEl=$('permGrid');gEl.textContent='';
     PERMS.forEach(g=>{const fs=document.createElement('fieldset');const lg=document.createElement('legend');lg.textContent=g.g;fs.appendChild(lg);
       g.items.forEach(it=>{const lb=document.createElement('label');if(!it.main&&g.items.some(x=>x.main))lb.className='sub-p';const cb=document.createElement('input');cb.type='checkbox';cb.id='pm-'+it.k;cb.dataset.perm=it.k;cb.checked=tp.includes(it.k);lb.append(cb,it.l);fs.appendChild(lb)});
@@ -2397,8 +2468,8 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
   // ---------- screen lock ----------
   let idleT=null;
   function lockScreen(){if(!currentUser)return;if(window.FB){currentUser=null;$('app').hidden=true;setTimeout(()=>FB.signOut().then(()=>location.reload()),600);return}const u=appUser&&appUser.u;showLogin('');$('lgUser').value=u==='OWNER'?'owner':(u||'');}
-  $('lockBtn').onclick=async()=>{try{await logAudit('edit','settings','logout',null,{logout:appUser&&appUser.u},'Sign out')}catch(e){}lockScreen()};
-  const bump=()=>{clearTimeout(idleT);idleT=setTimeout(lockScreen,15*60*1000)};
+  $('lockBtn').onclick=async()=>{try{await logAudit('edit','settings','logout',null,{logout:appUser&&appUser.u},'Sign out')}catch(e){}await remClear();lockScreen()};
+  const bump=()=>{clearTimeout(idleT);idleT=setTimeout(()=>{if(!remOn)lockScreen()},15*60*1000)};
   ['pointerdown','keydown','scroll','touchstart'].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));bump();
 
   // ---------- internal control screen ----------
