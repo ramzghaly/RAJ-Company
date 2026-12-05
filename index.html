@@ -540,7 +540,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     <button type="button" class="add-line" id="iAdd">+ إضافة سطر</button>
     <div class="inv-sum">
       <div><span>الإجمالي</span><b class="num" id="iSub">0</b></div>
-      <div><span>ضريبة القيمة المضافة 14%</span><b class="num" id="iVat">0</b></div>
+      <div style="align-items:center"><label for="iVatIn" style="font-size:14px;color:var(--ink)">ضريبة القيمة المضافة <span id="iVatTag">14%</span> <button type="button" class="mini" id="iVatAuto" hidden style="padding:1px 8px;font-size:12px">رجّعها 14%</button></label><input id="iVatIn" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" aria-describedby="iVatTag" style="max-width:130px;padding:6px 10px;text-align:left"><b class="num" id="iVat" hidden>0</b></div>
       <div class="grand"><span>إجمالي الشيك</span><b class="num" id="iTot">0</b></div>
     </div>
     <div class="field"><label>السداد</label>
@@ -1062,8 +1062,11 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
   function invNo(){const pre=activeBranch==='kafrawy'?'KF':'50';let mx=0;state.entries.forEach(x=>{const m=/INV-(?:[A-Z0-9]+-)?(\d+)/.exec(x.invoice&&x.invoice.no||'');if(m)mx=Math.max(mx,+m[1])});return 'INV-'+pre+'-'+String(mx+1).padStart(4,'0')}
   function newLine(){return {typeId:'',menuId:'',item:'',qty:'1',price:''}}
   let menuSig='';
-  function invTotals(){const sub=r2(lines.reduce((a,l)=>a+(parseFloat(l.qty)||0)*(parseFloat(l.price)||0),0));const vat=r2(sub*VAT);return {sub,vat,tot:r2(sub+vat)}}
+  let vatManual=false; // true = the VAT amount was typed by hand (instead of 14%)
+  function invTotals(){const sub=r2(lines.reduce((a,l)=>a+(parseFloat(l.qty)||0)*(parseFloat(l.price)||0),0));const auto=r2(sub*VAT);const vat=vatManual?r2(parseFloat($('iVatIn').value)||0):auto;return {sub,vat,auto,manual:vatManual&&vat!==auto,tot:r2(sub+vat)}}
   function paintTotals(){const t=invTotals();$('iSub').textContent=fmt(t.sub);$('iVat').textContent=fmt(t.vat);$('iTot').textContent=fmt(t.tot);
+    if(!vatManual&&document.activeElement!==$('iVatIn'))$('iVatIn').value=t.sub?String(t.auto):'';
+    $('iVatTag').textContent=t.manual?'(معدّلة يدوي · الـ 14% = '+fmt(t.auto)+')':'14%';$('iVatTag').style.color=t.manual?'var(--out)':'';$('iVatAuto').hidden=!t.manual;
     document.querySelectorAll('#iLines tr').forEach((tr,i)=>{const l=lines[i];if(l)tr.querySelector('.line-tot').textContent=fmt((parseFloat(l.qty)||0)*(parseFloat(l.price)||0))})}
   function drawLines(){
     const tb=$('iLines');tb.textContent='';
@@ -1087,7 +1090,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     paintTotals();
   }
   function openInvoice(){
-    $('iPrint').hidden=true;lines=[newLine()];menuSig=state.menu.map(m=>m.id+m.price+m.typeId).join();$('iDate').value=todayISO();$('iNo').textContent=invNo();$('iMsg').textContent='';
+    $('iPrint').hidden=true;vatManual=false;$('iVatIn').value='';lines=[newLine()];menuSig=state.menu.map(m=>m.id+m.price+m.typeId).join();$('iDate').value=todayISO();$('iNo').textContent=invNo();$('iMsg').textContent='';
     document.querySelectorAll('input[name="iPay"]').forEach(r=>r.checked=false);
     current={kind:'invoice',method:null};
     show('invoice');drawLines();$('i-item-0').focus();
@@ -1184,7 +1187,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
       hr();
       (inv.lines||[]).forEach(l=>{text(lookName('menu',l.menuId,l.item),{bold:true});row(n2(l.qty)+' × '+n2(l.price),fmt(l.total))});
       hr();
-      row('الإجمالي',fmt(inv.subtotal));row('ضريبة القيمة المضافة 14%',fmt(inv.vat));
+      row('الإجمالي',fmt(inv.subtotal));row(inv.vatManual?'ضريبة القيمة المضافة':'ضريبة القيمة المضافة 14%',fmt(inv.vat));
       row('إجمالي الشيك',fmt(inv.total),{bold:true,scale:1.25});
       row('السداد',METHODS[x.method]?.ar||'');
       hr();
@@ -1208,6 +1211,9 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     if(btn)btn.disabled=false;
   }
   $('iAdd').onclick=()=>{lines.push(newLine());drawLines();$('i-item-'+(lines.length-1)).focus()};
+  $('iVatIn').addEventListener('input',()=>{vatManual=$('iVatIn').value.trim()!=='';paintTotals()});
+  $('iVatIn').addEventListener('blur',()=>{if(!vatManual)paintTotals()});
+  $('iVatAuto').onclick=()=>{vatManual=false;$('iVatIn').value='';paintTotals()};
   $('iSave').onclick=async()=>{
     const msg=$('iMsg');msg.className='msg';const err=t=>{msg.textContent=t;msg.classList.add('err')};
     const date=$('iDate').value;if(!date)return err('اختر التاريخ');
@@ -1217,8 +1223,9 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     if(used.some(l=>!((parseFloat(l.qty)||0)>0&&(parseFloat(l.price)||0)>0)))return err('كل سطر لازم يكون فيه كمية وسعر');
     const pay=(document.querySelector('input[name="iPay"]:checked')||{}).value;if(!pay)return err('اختر طريقة السداد');
     const t=invTotals();const no=invNo();
+    if(vatManual&&!((parseFloat($('iVatIn').value)||0)>=0))return err('مبلغ الضريبة لازم يكون صفر أو أكتر');
     const rec=window.__lastInv={kind:'in',method:pay,date,amount:t.tot,note:'فاتورة '+no+' · '+used.length+' صنف',createdAt:Date.now(),
-      invoice:{no,consume:consumeFor(used),lines:used.map(l=>{const mm=state.menu.find(x=>x.id===l.menuId);const ty=mm&&mm.typeId;return {typeId:ty||'',typeName:lookName('expType',ty,''),menuId:l.menuId,code:l.code||'',item:lookName('menu',l.menuId,l.item),qty:parseFloat(l.qty),price:parseFloat(l.price),total:r2(parseFloat(l.qty)*parseFloat(l.price)),unitCost:recipeOf(l.menuId)?r2(recipeCost(recipeOf(l.menuId))):null}}),subtotal:t.sub,vatRate:VAT,vat:t.vat,total:t.tot}};
+      invoice:{no,consume:consumeFor(used),lines:used.map(l=>{const mm=state.menu.find(x=>x.id===l.menuId);const ty=mm&&mm.typeId;return {typeId:ty||'',typeName:lookName('expType',ty,''),menuId:l.menuId,code:l.code||'',item:lookName('menu',l.menuId,l.item),qty:parseFloat(l.qty),price:parseFloat(l.price),total:r2(parseFloat(l.qty)*parseFloat(l.price)),unitCost:recipeOf(l.menuId)?r2(recipeCost(recipeOf(l.menuId))):null}}),subtotal:t.sub,vatRate:t.manual&&t.sub?t.vat/t.sub:VAT,vatManual:t.manual||undefined,vat:t.vat,total:t.tot}};
     const twin=buildTwin(rec);
     if(twin){rec.group='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);rec.linkTo=twin.kind;Object.assign(twin,{date,amount:rec.amount,note:rec.note,createdAt:rec.createdAt+1,group:rec.group,auto:true})}
     $('iSave').disabled=true;
@@ -1226,7 +1233,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
       await addRec('entries',rec);
       if(twin){try{await addRec('entries',twin)}catch(e){$('iSave').disabled=false;return err('الفاتورة اتسجلت، لكن الترحيل ما تمش. سجّله يدوي')}}
       $('iSave').disabled=false;
-      lines=[newLine()];$('iNo').textContent=invNo();document.querySelectorAll('input[name="iPay"]').forEach(r=>r.checked=false);drawLines();
+      lines=[newLine()];vatManual=false;$('iVatIn').value='';$('iNo').textContent=invNo();document.querySelectorAll('input[name="iPay"]').forEach(r=>r.checked=false);drawLines();
       const noRec=[...new Set(used.filter(l=>!recipeOf(l.menuId)).map(l=>lookName('menu',l.menuId,l.item)))];
       $('iPrint').hidden=false;
       msg.textContent='تم حفظ '+no+' بإجمالي '+fmt(t.tot)+' ('+METHODS[pay].ar+')'+(noRec.length?' · مالهمش تسعير ومتخصموش من المخزن: '+noRec.join('، '):'');msg.classList.add('ok');
@@ -2739,7 +2746,7 @@ input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
     sec.querySelectorAll('table').forEach(t=>{if(t.closest('[hidden]'))return;let name='';let el=t.closest('.tbl')||t;let prev=el.previousElementSibling;while(prev&&!name){if(/^H[1-3]$/.test(prev.tagName)||prev.classList.contains('list-h'))name=prev.textContent.trim();prev=prev.previousElementSibling}
       if(!name&&t.closest('#scrInvoice'))name='الفاتورة';sheets.push({name:name||(isRep?((document.querySelector('[data-rep][aria-selected="true"]')||{}).textContent||'').trim()+(n++?' '+n:''):('جدول '+(++n))),aoa:tableAoa(t)})});
     if(!$('listSec').hidden){const t=$('listSec').querySelector('table');sheets.push({name:$('listTitle').textContent,aoa:tableAoa(t)})}
-    if(screen==='invoice'){sheets.push({name:'إجماليات الفاتورة',aoa:[['الإجمالي',$('iSub').textContent],['ضريبة القيمة المضافة 14%',$('iVat').textContent],['إجمالي الشيك',$('iTot').textContent]]})}
+    if(screen==='invoice'){sheets.push({name:'إجماليات الفاتورة',aoa:[['الإجمالي',$('iSub').textContent],[vatManual?'ضريبة القيمة المضافة (معدّلة)':'ضريبة القيمة المضافة 14%',$('iVat').textContent],['إجمالي الشيك',$('iTot').textContent]]})}
     if(screen==='pricing'){stats.push('إجمالي التكلفة: '+$('pCost').textContent,'سعر البيع: '+$('pPrice').textContent,'هامش الربح: '+$('pMargin').textContent)}
     const period=isRep?'الفترة: من '+$('rFrom').value+' إلى '+$('rTo').value:'';
     if(period)stats.unshift(period);
